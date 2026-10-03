@@ -1,1 +1,1 @@
-(()=>{const css=document.createElement('link');css.rel='stylesheet';css.href='v10.css?v=0.10.0';document.head.appendChild(css);const s=document.createElement('script');s.src='v10.js?v=0.10.0';s.defer=true;document.head.appendChild(s)})();
+(()=>{const css=document.createElement('link');css.rel='stylesheet';css.href='v11.css?v=0.11.0';document.head.appendChild(css);const s=document.createElement('script');s.src='v11.js?v=0.11.0';s.defer=true;document.head.appendChild(s)})();

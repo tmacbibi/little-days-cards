@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#f7f5ef" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="人脈名片" />
-  <title>人脈名片</title>
+  <meta name="apple-mobile-web-app-title" content="小小名片" />
+  <title>小小名片</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="icons/icon-180.png?v=0.10.0" />
-  <link rel="icon" href="icons/icon-192.png?v=0.10.0" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png?v=0.11.0" />
+  <link rel="icon" href="icons/icon-192.png?v=0.11.0" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -18,31 +18,15 @@
     <header class="topbar">
       <div>
         <div class="eyebrow">Little Days</div>
-        <h1>人脈名片</h1>
+        <h1>小小名片</h1>
       </div>
-      <div class="topbar-actions">
-        <button class="topbar-more" id="toolsTopBtn" aria-label="更多功能"><span>☰</span><b>更多</b></button>
+      <div class="topbar-actions"><button id="showMyCardTop" class="secondary-button">出示我的名片</button>
+        <button class="topbar-more" id="toolsTopBtn" aria-label="更多功能"><span>☰</span><b>管理</b></button>
       </div>
     </header>
 
     <main>
-      <section class="capture-panel">
-        <div class="capture-copy">
-          <div class="capture-kicker">少做一點，AI 多做一點</div>
-          <h2>丟進來，我幫你整理。</h2>
-          <p>照片、Excel、PDF 都可以。預設走免費 AI 流程，你只處理真的需要確認的地方。</p>
-        </div>
-        <div class="capture-actions">
-          <button class="action-tile scan" id="aiAssistantBtn">
-            <span class="action-symbol">✦</span>
-            <span><b>交給 AI 整理</b><small>預設免費 · 目前推薦 Claude</small></span>
-          </button>
-          <button class="action-tile quick" id="quickAddBtn">
-            <span class="action-symbol">＋</span>
-            <span><b>快速新增</b><small>只填必要資料</small></span>
-          </button>
-        </div>
-      </section>
+
 
       <section class="search-section">
         <div class="search-box">
@@ -52,60 +36,25 @@
         </div>
         <div class="filter-row" id="filterRow">
           <button class="filter-chip active" data-filter="all">全部</button>
-          <button class="filter-chip" data-filter="followup">待追蹤</button>
-          <button class="filter-chip" data-filter="favorite">★ 最愛</button>
-          <button class="filter-chip" data-filter="recent">最近新增</button>
+
+          <button class="filter-chip" data-filter="favorite">★ 常用</button>
+          <button class="filter-chip" data-filter="recent">最近新增</button><button id="projectTab" class="filter-chip">專案</button>
         </div>
       </section>
 
-      <section class="category-swipe-section">
-        <div class="category-swipe-head">
-          <strong>人脈分類</strong>
-          <button id="openAllCategoriesBtn">查看全部</button>
-        </div>
-        <div id="homeCategoryRail" class="home-category-rail" aria-label="左右滑動瀏覽人脈分類"></div>
-      </section>
 
-      <section class="people-tools">
-        <button id="myCardBtn"><span>⌁</span><b>我的數位名片</b><small>QR＋vCard，交換聯絡方式</small></button>
-        <button id="healthCheckBtn"><span>✦</span><b>AI 人脈健檢</b><small id="healthHint">只看需要你處理的事</small><i id="healthBadge" class="hidden">0</i></button>
-      </section>
 
-      <section class="stats-strip" aria-label="統計">
-        <button class="stat-compact" data-jump-filter="all"><strong id="totalCount">0</strong><span>人脈</span></button>
-        <button class="stat-compact" data-jump-filter="followup"><strong id="followupCount">0</strong><span>待追蹤</span></button>
-        <button class="stat-compact" data-jump-filter="favorite"><strong id="favoriteCount">0</strong><span>最愛</span></button>
-        <div class="stat-compact static"><strong id="interactionCount">0</strong><span>互動</span></div>
-      </section>
 
-      <section id="scanInboxPanel" class="inbox-panel hidden">
-        <div class="inbox-head">
-          <div>
-            <div class="eyebrow">INBOX</div>
-            <h3>待整理名片 <span id="scanInboxCount">0</span></h3>
-          </div>
-          <span id="scanInboxStatus" class="inbox-status">準備中</span>
-        </div>
-        <div id="scanInboxList" class="inbox-list"></div>
-      </section>
 
-      <section id="backupSafetyCard" class="backup-safety-card">
-        <div class="backup-safety-icon">↥</div>
-        <div>
-          <strong>資料安全</strong>
-          <span id="backupSafetyText">尚未建立完整備份</span>
-        </div>
-        <button class="text-button" id="openBackupCenterBtn">備份</button>
-      </section>
 
-      <section id="dueSpotlight" class="due-spotlight hidden">
-        <div>
-          <div class="eyebrow">FOLLOW UP</div>
-          <strong id="dueSpotlightText"></strong>
-        </div>
-        <button class="text-button" data-jump-filter="followup">查看</button>
-      </section>
 
+
+
+
+
+
+
+      <div id="projectRail" class="project-rail hidden"></div><button id="pendingLine" class="pending-line hidden"></button><button id="resumeDraft" class="pending-line hidden"></button>
       <section class="section-head">
         <div>
           <div class="eyebrow">PEOPLE</div>
@@ -143,7 +92,7 @@
 
   <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
   <input id="photoInput" type="file" accept="image/*" multiple hidden />
-  <input id="restoreInput" type="file" accept="application/json,.json" hidden />
+  <input id="inspectBackupInput" type="file" accept=".json,application/json" hidden /><input id="restoreInput" type="file" accept="application/json,.json" hidden />
   <input id="vcfInput" type="file" accept=".vcf,text/vcard,text/x-vcard" multiple hidden />
   <input id="importFilesInput" type="file" accept="image/*,.csv,.xlsx,.xls,.vcf,.json,.pdf,.txt,text/csv,application/json,application/pdf" multiple hidden />
   <input id="aiFilesInput" type="file" accept="image/*,.csv,.xlsx,.xls,.vcf,.json,.pdf,.txt,text/csv,application/json,application/pdf" multiple hidden />
@@ -211,7 +160,7 @@
         <button type="button" class="icon-button" data-close-dialog="aiAssistantDialog">×</button>
       </div>
 
-      <section class="ai-method-section">
+      <div class="draft-status"><strong id="draftStatus">草稿會自動儲存</strong><button id="clearDraftBtn" class="ghost-button">結束這批</button></div><section class="ai-method-section">
         <div class="ai-section-title">
           <div><span class="section-no">A</span><strong>智慧處理方案</strong></div>
           <small>目前預設使用免費方案。</small>
@@ -626,10 +575,11 @@
         <div><strong id="backupPhotoCount">0</strong><span>照片</span></div>
         <div><strong id="backupPendingCount">0</strong><span>待整理</span></div>
       </div>
+      <div id="backupChanges" class="info-note"></div><p>備份檔含私人備註與照片，請儲存到自己的空間；匯出備份不等於跨裝置同步。</p>
       <button class="backup-primary-action" id="fullBackupBtn">
         <span><b>立即完整備份</b><small>名片、照片、互動紀錄、待整理匣、我的名片與設定</small></span><i>↥</i>
       </button>
-      <div class="tool-list backup-tools">
+      <div class="tool-list backup-tools"><button id="inspectBackupBtn" class="tool-row"><span><b>檢查備份檔</b><small>只檢查可讀性、人脈與照片數，不更動資料</small></span><i>›</i></button>
         <button class="tool-row" id="mergeRestoreBtn"><span><b>合併恢復</b><small>保留現有資料，加入／更新備份內容</small></span><i>›</i></button>
         <button class="tool-row" id="replaceRestoreBtn"><span><b>整份取代</b><small>先建立恢復前備份，再用備份檔取代目前資料</small></span><i>›</i></button>
       </div>
@@ -644,10 +594,69 @@
     <section class="sheet-card tools-sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-header">
-        <div><div class="eyebrow">TOOLS</div><h2>更多工具</h2></div>
+        <div><div class="eyebrow">TOOLS</div><h2>管理</h2></div>
         <button type="button" class="icon-button" data-close-dialog="toolsDialog">×</button>
       </div>
-      <div class="tool-list">
+            <section class="capture-panel">
+        <div class="capture-copy">
+          <div class="capture-kicker">少做一點，AI 多做一點</div>
+          <h2>丟進來，我幫你整理。</h2>
+          <p>照片、Excel、PDF 都可以。預設走免費 AI 流程，你只處理真的需要確認的地方。</p>
+        </div>
+        <div class="capture-actions">
+          <button class="action-tile scan" id="aiAssistantBtn">
+            <span class="action-symbol">✦</span>
+            <span><b>交給 AI 整理</b><small>預設免費 · 目前推薦 Claude</small></span>
+          </button>
+          <button class="action-tile quick" id="quickAddBtn">
+            <span class="action-symbol">＋</span>
+            <span><b>快速新增</b><small>只填必要資料</small></span>
+          </button>
+        </div>
+      </section>
+      <section class="category-swipe-section">
+        <div class="category-swipe-head">
+          <strong>人脈分類</strong>
+          <button id="openAllCategoriesBtn">查看全部</button>
+        </div>
+        <div id="homeCategoryRail" class="home-category-rail" aria-label="左右滑動瀏覽人脈分類"></div>
+      </section>
+      <section class="people-tools">
+        <button id="myCardBtn"><span>⌁</span><b>我的數位名片</b><small>QR＋vCard，交換聯絡方式</small></button>
+        <button id="healthCheckBtn"><span>✦</span><b>AI 人脈健檢</b><small id="healthHint">只看需要你處理的事</small><i id="healthBadge" class="hidden">0</i></button>
+      </section>
+      <section class="stats-strip" aria-label="統計">
+        <button class="stat-compact" data-jump-filter="all"><strong id="totalCount">0</strong><span>人脈</span></button>
+        <button class="stat-compact" data-jump-filter="followup"><strong id="followupCount">0</strong><span>待追蹤</span></button>
+        <button class="stat-compact" data-jump-filter="favorite"><strong id="favoriteCount">0</strong><span>最愛</span></button>
+        <div class="stat-compact static"><strong id="interactionCount">0</strong><span>互動</span></div>
+      </section>
+      <section id="scanInboxPanel" class="inbox-panel hidden">
+        <div class="inbox-head">
+          <div>
+            <div class="eyebrow">INBOX</div>
+            <h3>待整理名片 <span id="scanInboxCount">0</span></h3>
+          </div>
+          <span id="scanInboxStatus" class="inbox-status">準備中</span>
+        </div>
+        <div id="scanInboxList" class="inbox-list"></div>
+      </section>
+      <section id="backupSafetyCard" class="backup-safety-card">
+        <div class="backup-safety-icon">↥</div>
+        <div>
+          <strong>資料安全</strong>
+          <span id="backupSafetyText">尚未建立完整備份</span>
+        </div>
+        <button class="text-button" id="openBackupCenterBtn">備份</button>
+      </section>
+      <section id="dueSpotlight" class="due-spotlight hidden">
+        <div>
+          <div class="eyebrow">FOLLOW UP</div>
+          <strong id="dueSpotlightText"></strong>
+        </div>
+        <button class="text-button" data-jump-filter="followup">查看</button>
+      </section>
+<div class="tool-list">
         <button class="tool-row" id="myCardToolBtn"><span><b>我的數位名片</b><small>QR＋vCard，一鍵分享你的聯絡方式</small></span><i>›</i></button>
         <button class="tool-row" id="aiAssistantToolBtn"><span><b>AI 人脈助理</b><small>預設免費；目前推薦 Claude</small></span><i>›</i></button>
         <button class="tool-row" id="healthToolBtn"><span><b>人脈健檢</b><small>重複、缺資料、待確認、久未聯絡</small></span><i>›</i></button>
@@ -656,14 +665,15 @@
         <button class="tool-row" id="backupBtn"><span><b>備份與資料安全</b><small>完整備份、恢復、上次備份狀態</small></span><i>›</i></button>
         <button class="tool-row" id="csvBtn"><span><b>匯出 CSV</b><small>方便 Excel / Numbers 整理</small></span><i>›</i></button>
       </div>
-      <div class="about-card">
-        <strong>人脈名片 v0.10.0</strong>
+      <details class="alias-settings"><summary>公司簡稱對應</summary><p>每行填「簡稱=完整公司名」，儲存即代表你已確認。</p><textarea id="companyAliases" rows="4" placeholder="例如：公司簡稱=公司完整名稱"></textarea><button id="saveAliases" class="secondary-button">確認並儲存</button></details><div class="about-card">
+        <strong>小小名片 v0.11.0</strong>
         <span>本機優先。OCR 在裝置上執行；名片資料不會因版本更新而清空。請定期備份。</span>
       </div>
     </section>
   </dialog>
 
-  <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=0.10.0" defer></script>
+  <dialog id="sharePreviewDialog" class="sheet-dialog compact-dialog"><section class="sheet-card"><div class="sheet-header"><h2>分享名片預覽</h2><button class="icon-button" data-close-dialog="sharePreviewDialog">×</button></div><div id="sharePreviewContent"></div><p>不包含：私人備註、互動紀錄、專案與場合。</p><button id="confirmShareBtn" class="primary-button">確認分享</button></section></dialog>
+<div id="toast" class="toast" role="status"></div>
+  <script src="app.js?v=0.11.0" defer></script>
 </body>
 </html>
