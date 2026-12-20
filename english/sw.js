@@ -1,6 +1,6 @@
 // 離線快取：App 本體先用快取，字型邊用邊存
-const CACHE = 'english-daily-v3';
-const SHELL = ['./', 'index.html', 'app.js', 'data/daily.js', 'data/work.js', 'data/advanced.js', 'data/lessons.js', 'data/groups.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'english-daily-v4';
+const SHELL = ['./', 'index.html', 'app.js', 'data/daily.js', 'data/work.js', 'data/advanced.js', 'data/lessons.js', 'data/kk.js', 'data/groups.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

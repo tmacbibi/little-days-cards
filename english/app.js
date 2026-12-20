@@ -140,6 +140,8 @@ const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7
 const STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m[REDACTED-PAN]L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>';
 const STAR0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m[REDACTED-PAN]L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>';
 const sayBtn = (t, cls = '') => `<button class="say ${cls}" data-act="say" data-arg="${esc(t)}" aria-label="發音">${SAY}</button>`;
+const KK = window.KK || {};
+const kkHtml = (w, cls = '') => KK[w] ? `<div class="kk ${cls}">[${esc(KK[w])}]</div>` : '';
 function wordRe(w, g) {
   const parts = w.split(/\s+/).map(t => { if (/^(up|to|for|with|of|in|on|out|off|down|a|the)$/i.test(t)) return escRe(t); const stem = t.length > 3 ? t.replace(/[ey]$/, '') : t; return escRe(stem) + "[\\w']{0,5}"; });
   return new RegExp('\\b' + parts.join('\\s+') + '\\b', g ? 'gi' : 'i');
@@ -173,7 +175,7 @@ function render() {
   const tabOf = { home: 'home', run: V.run && V.run.mode === 'today' ? 'home' : 'practice', listen: 'home', speak: 'home', read: 'home', write: 'home', groups: 'groups', group: 'groups', bank: 'bank' };
   const tab = tabOf[V.view] || 'practice';
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.arg === tab));
-  const views = { home: vHome, run: vRun, listen: vListen, speak: vSpeak, read: vRead, write: vWrite, practice: vPractice, miss: vMiss, play: vPlay, place: vPlace, drill: vDrill, journal: vJournal, lessons: vLessons, groups: vGroups, group: vGroup, bank: vBank };
+  const views = { cards: vCards, home: vHome, run: vRun, listen: vListen, speak: vSpeak, read: vRead, write: vWrite, practice: vPractice, miss: vMiss, play: vPlay, place: vPlace, drill: vDrill, journal: vJournal, lessons: vLessons, groups: vGroups, group: vGroup, bank: vBank };
   app.innerHTML = (views[V.view] || vHome)();
   if (V.view === 'bank') drawList();
   const inp = $('#spell'); if (inp) inp.focus();
@@ -252,9 +254,13 @@ function buildToday() {
   const cap = S.set.len;
   const due = dueList().slice(0, Math.round(cap * 0.7));
   const nw = newList(Math.min(newLeft(), Math.max(0, cap - due.length)));
-  const q = due.map(x => ({ k: 'q', w: x.w, fmt: fmtFor(x) }));
-  nw.forEach((x, n) => { q.splice(Math.min(q.length, n * 3), 0, { k: 'learn', w: x.w }); });
-  for (let i = q.length - 1; i >= 0; i--) if (q[i].k === 'learn') q.splice(Math.min(q.length, i + 4), 0, { k: 'q', w: q[i].w, fmt: fmtFor(byW.get(q[i].w), true), check: true });
+  let q = due.map(x => ({ k: 'q', w: x.w, fmt: fmtFor(x) }));
+  if (nw.length) {
+    const checks = shuffle(nw).map(x => ({ k: 'q', w: x.w, fmt: fmtFor(x, true), check: true }));
+    const out = []; let ci = 0;
+    q.forEach((it, i) => { out.push(it); if (i % 2 === 1 && ci < checks.length) out.push(checks[ci++]); });
+    q = [{ k: 'deck', words: nw.map(x => x.w), i: 0, flipped: false, known: {} }, ...out, ...checks.slice(ci)];
+  }
   const t = today();
   const g = GROUPS.find(g => S.gcards[g.id] && S.gcards[g.id].d <= t) || GROUPS.find(g => !S.gcards[g.id]);
   if (g) { const qs = shuffle(g.q).slice(0, 2).map(x => ({ k: 'conf', g: g.id, q: x })); q.splice(Math.round(q.length * 0.6), 0, { k: 'gintro', g: g.id }, ...qs); }
@@ -295,22 +301,54 @@ function vRun() {
   }
   const it = R.items[R.pos];
   const head = back + `<div class="prog"><div class="bar"><i style="width:${(R.pos / R.items.length * 100).toFixed(0)}%"></i></div><span>${R.pos + 1} / ${R.items.length}</span></div>`;
-  if (it.k === 'learn') return head + vLearn(it);
+  if (it.k === 'deck') return back + vDeckRun(it);
   if (it.k === 'gintro') return head + vGIntro(byG.get(it.g));
   if (it.k === 'conf') return head + vConf(it);
   return head + vQ(it);
 }
-function vLearn(it) {
-  const x = byW.get(it.w), R = V.run; const gid = wordGroup.get(x.w);
-  if (R.said !== R.pos && S.set.autoSpeak) { R.said = R.pos; setTimeout(() => speak(x.w), 60); }
-  return `<div class="fc"><div class="tags"><span class="tag new">新字</span><span class="tag ${x.lv}">${LV[x.lv]}</span><span class="tag">${esc(x.topic)}</span></div>
-    <div class="front"><div class="hw">${esc(x.w)}</div><div class="pos">${esc(x.p || '')}</div></div>
+function curDeck() { if (V.view === 'run' && V.run) { const it = V.run.items[V.run.pos]; return it && it.k === 'deck' ? it : null; } return V.view === 'cards' ? V.deck : null; }
+function deckCard(d, extraTags = '') {
+  const w = d.words[d.i], x = byW.get(w); if (!x) return '';
+  const gid = wordGroup.get(x.w); const key = (V.view === 'run' ? 'r' : 'c') + d.i;
+  if (d.said !== key && S.set.autoSpeak) { d.said = key; setTimeout(() => speak(x.w), 80); }
+  const enter = V.enterDir ? (V.enterDir > 0 ? 'enter-r' : 'enter-l') : ''; V.enterDir = 0;
+  return `<div class="fc swipe ${enter}" id="swcard"><div class="tags">${extraTags}<span class="tag ${x.lv}">${LV[x.lv]}</span><span class="tag">${esc(x.topic)}</span></div>
+    <div class="front" data-act="dflip" role="button" tabindex="0" aria-label="翻面"><div class="hw">${esc(x.w)}</div>${kkHtml(x.w)}<div class="pos">${esc(x.p || '')}</div>${d.flipped ? '' : '<p class="tap">點卡片看意思</p>'}</div>
     <div class="fc-say">${sayBtn(x.w)}</div>
-    ${R.flipped ? `<div class="back"><p class="zh">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p><button class="say sm" data-act="say" data-arg="${esc(x.ex)}" aria-label="例句發音">${SAY}</button>` : ''}
-      ${gid ? `<button class="grp-link" data-act="group" data-arg="${gid}">容易搞混：${esc(byG.get(gid).t)} →</button>` : ''}</div>` : '<p class="tap">先想想看意思</p>'}
+    ${d.flipped ? `<div class="back"><p class="zh">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p><button class="say sm" data-act="say" data-arg="${esc(x.ex)}" aria-label="例句發音">${SAY}</button>` : ''}
+      ${gid ? `<button class="grp-link" data-act="group" data-arg="${gid}">容易搞混：${esc(byG.get(gid).t)} →</button>` : ''}</div>` : ''}
   </div>
-  ${R.flipped ? `<button class="btn full" style="margin-top:14px" data-act="learned">記住了，下一個</button>`
-    : `<div class="row2 eq" style="margin-top:14px"><button class="btn ghost" data-act="iknow">我早就會了</button><button class="btn" data-act="flip">看意思</button></div>`}`;
+  <div class="decknav"><button class="say lg" data-act="dmove" data-arg="-1" aria-label="上一個字" ${d.i ? '' : 'disabled'}>‹</button><span>${d.i + 1} / ${d.words.length}</span><button class="say lg" data-act="dmove" data-arg="1" aria-label="下一個字" ${d.i + 1 < d.words.length ? '' : 'disabled'}>›</button></div>
+  ${S.seenSwipe ? '' : '<p class="note" style="margin-top:4px">往左滑看下一個字，往右滑回上一個，點卡片看意思</p>'}`;
+}
+function vDeckRun(d) {
+  const w = d.words[d.i], known = !!d.known[w];
+  const n = d.words.filter(x => !d.known[x]).length, last = d.i + 1 >= d.words.length;
+  return `<p class="muted" style="margin:6px 0 10px">今天的新字共 ${d.words.length} 個，先滑過一遍，看完再考你。</p>
+    ${deckCard(d, `<span class="tag new">新字</span>${known ? '<span class="tag a">已會</span>' : ''}`)}
+    <div class="row2 eq" style="margin-top:10px"><button class="btn ghost" data-act="iknow">${known ? '取消「已會」' : '我早就會了'}</button><button class="btn ${last ? '' : 'ghost'}" data-act="deckdone">${n ? `記住了，開始練習（${n} 字）` : '都會了，繼續'}</button></div>`;
+}
+const DECK_SRC = { today: '今天的字', due: '待複習', miss: '錯題', learned: '學過的', star: '收藏' };
+function deckWords(src) {
+  if (src === 'today') { const L = curLesson(); const t = today(); return [...new Set([...L.words, ...newList(Math.max(0, newLeft())).map(x => x.w)])].filter(w => byW.has(w)); }
+  if (src === 'due') return dueList().map(x => x.w);
+  if (src === 'miss') return Object.keys(S.miss).filter(w => byW.has(w));
+  if (src === 'learned') return WORDS.filter(x => S.cards[x.w] && !S.cards[x.w].k).map(x => x.w);
+  if (src === 'star') return WORDS.filter(x => S.stars[x.w]).map(x => x.w);
+  return [];
+}
+function vCards() {
+  if (!V.deck) V.deck = { src: 'today', words: deckWords('today'), i: 0, flipped: false };
+  const d = V.deck; const w = d.words[d.i];
+  return sub('翻字卡', '左右滑換字，點卡片看意思') + `<div class="chips">${Object.entries(DECK_SRC).map(([k, v]) => `<button class="chip ${d.src === k ? 'on' : ''}" data-act="dsrc" data-arg="${k}">${v}</button>`).join('')}${d.src === 'bank' ? '<button class="chip on">字庫篩選</button>' : ''}</div>
+  ${w ? deckCard(d, `<button class="star ${S.stars[w] ? 'on' : ''}" style="width:32px;height:28px" data-act="dstar" aria-label="收藏">${S.stars[w] ? STAR : STAR0}</button>`) : '<p class="note">這裡還沒有字。</p>'}`;
+}
+function dmove(dir) {
+  const d = curDeck(); if (!d) return; const n = d.i + dir;
+  if (n < 0 || n >= d.words.length) { toast(dir > 0 ? '已經是最後一個字' : '已經是第一個字'); render(); return; }
+  d.i = n; d.flipped = false; V.enterDir = dir;
+  if (!S.seenSwipe) { S.seenSwipe = true; save(); }
+  render();
 }
 function vQ(it) {
   const R = V.run, x = byW.get(it.w), answered = R.ans !== null; prepOpts(it);
@@ -320,7 +358,7 @@ function vQ(it) {
     <button class="btn full" style="margin-top:14px" data-act="next">繼續</button>` : '';
   const opt = o => `<button class="opt ${it.fmt === 'mean' || it.fmt === 'listen' ? '' : 'en'} ${answered ? (o.w === x.w ? 'right' : o.w === R.ans ? 'wrong' : '') : ''}" data-act="pick" data-arg="${esc(o.w)}" ${answered ? 'disabled' : ''}>${esc(o.label)}</button>`;
   let body = '';
-  if (it.fmt === 'mean') body = `<div class="qh">選出中文意思</div><div class="hw c">${esc(x.w)}</div><div class="pos c">${esc(x.p || '')}</div>`;
+  if (it.fmt === 'mean') body = `<div class="qh">選出中文意思</div><div class="hw c">${esc(x.w)}</div>${kkHtml(x.w, 'c')}<div class="pos c">${esc(x.p || '')}</div>`;
   else if (it.fmt === 'word') body = `<div class="qh">哪個英文是這個意思？</div><p class="zh c" style="margin:14px 0 4px">${esc(x.zh)}</p><div class="pos c">${esc(x.p || '')}</div>`;
   else if (it.fmt === 'listen') {
     if (R.said !== R.pos) { R.said = R.pos; setTimeout(() => speak(x.w), 60); }
@@ -340,7 +378,7 @@ function vQ(it) {
 }
 function vGIntro(g) {
   return `<div class="q"><div class="qh">今天的易混淆字組</div><div class="pair" style="font-size:26px">${esc(g.t)}</div>
-    <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw" style="font-size:24px">${esc(x[0])}</div>${sayBtn(x[0])}</div><div class="pos">${esc(x[1])}・${esc(x[2])}</div><p class="ex" style="font-size:15px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
+    <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw" style="font-size:24px">${esc(x[0])}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}・${esc(x[2])}</div><p class="ex" style="font-size:15px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
     <div class="tip"><b>怎麼分：</b>${esc(g.tip)}</div></div>
     <button class="btn full" style="margin-top:14px" data-act="next">懂了，考我</button>`;
 }
@@ -459,7 +497,7 @@ function wordSheet(tok) {
   if (x) {
     const st = status(x.w);
     body = `<div style="display:flex;align-items:center;gap:10px"><div class="hw" style="font-size:32px;flex:1">${esc(x.w)}</div>${sayBtn(x.w)}</div>
-      <div class="pos">${esc(x.p || '')}</div><p class="zh" style="margin:6px 0">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p>` : ''}
+      ${kkHtml(x.w)}<div class="pos">${esc(x.p || '')}</div><p class="zh" style="margin:6px 0">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p>` : ''}
       ${st === 'new' ? `<button class="btn full" style="margin-top:12px" data-act="addreview" data-arg="${esc(x.w)}">加入今天的複習</button>` : `<p class="muted">${st === 'master' ? '你已經熟練這個字' : '這個字在你的複習清單裡'}</p>`}`;
   } else {
     body = `<div style="display:flex;align-items:center;gap:10px"><div class="hw" style="font-size:32px;flex:1">${esc(tok)}</div>${sayBtn(tok)}</div>
@@ -490,6 +528,7 @@ function vPractice() {
   const tile = (arg, t, d) => `<button class="tile" data-act="go" data-arg="${arg}"><b>${t}</b><span>${d}</span></button>`;
   return `<div class="sec"><h3>練習</h3><span class="muted">想多練的時候用</span></div>
   <div class="tiles">
+    ${tile('cards', '翻字卡', '左右滑換字，看音標和例句')}
     ${tile('miss', '錯題本', nm ? `${nm} 個字要加強` : '目前沒有錯題')}
     ${tile('play', '通勤播放', '自動念單字、意思和例句')}
     ${tile('drill', '單字測驗', '五種題型，每次 10 題')}
@@ -553,7 +592,7 @@ function vPlay() {
   if (!V.play) V.play = { list: playList(), i: 0, on: false };
   const P = V.play, x = P.list[Math.min(P.i, P.list.length - 1)];
   if (!x) return sub('通勤播放') + '<p class="note">先學幾個字，這裡就會有內容。</p>';
-  return sub('通勤播放', `今天的字和最近學的字，共 ${P.list.length} 個`) + `<div class="fc" style="min-height:38vh"><div class="front"><div class="muted">${Math.min(P.i + 1, P.list.length)} / ${P.list.length}</div><div class="hw">${esc(x.w)}</div><p class="zh">${esc(x.zh)}</p><p class="ex">${hl(x.ex || '', x.w)}</p></div></div>
+  return sub('通勤播放', `今天的字和最近學的字，共 ${P.list.length} 個`) + `<div class="fc" style="min-height:38vh"><div class="front"><div class="muted">${Math.min(P.i + 1, P.list.length)} / ${P.list.length}</div><div class="hw">${esc(x.w)}</div>${kkHtml(x.w)}<p class="zh">${esc(x.zh)}</p><p class="ex">${hl(x.ex || '', x.w)}</p></div></div>
   <div class="row2 c" style="gap:16px;margin-top:16px;align-items:center"><button class="say lg" data-act="pprev" aria-label="上一個">‹</button><button class="playbig round" data-act="ptoggle" aria-label="${P.on ? '暫停' : '播放'}">${P.on ? PAUSE : PLAY}</button><button class="say lg" data-act="pnext" aria-label="下一個">›</button></div>
   <p class="note">每個字念兩次英文${S.set.zhAudio ? '、中文意思' : ''}和例句。iPhone 鎖定螢幕後可能會停止播放。</p>`;
 }
@@ -585,7 +624,7 @@ function vGroup() {
   const g = byG.get(V.gid); if (!g) return vGroups(); const st = S.groups[g.id];
   return `<button class="back-btn" data-act="go" data-arg="groups">← 全部字組</button>
   <div class="pair" style="font-size:30px">${esc(g.t)}</div><span class="tag">${esc(g.c)}</span>
-  <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw">${esc(x[0])}</div>${sayBtn(x[0])}</div><div class="pos">${esc(x[1])}</div><div class="zh" style="font-size:18px;margin:2px 0">${esc(x[2])}</div><p class="ex" style="font-size:16px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
+  <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw">${esc(x[0])}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}</div><div class="zh" style="font-size:18px;margin:2px 0">${esc(x[2])}</div><p class="ex" style="font-size:16px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
   <div class="tip"><b>怎麼分：</b>${esc(g.tip)}</div>
   <button class="btn full" style="margin-top:14px" data-act="gquiz" data-arg="${g.id}">練習這組（${g.q.length} 題）</button>
   <p class="note">${st ? `累計答對 ${st.ok} 題、答錯 ${st.bad} 題` : '還沒練習過這組'}</p>`;
@@ -607,7 +646,7 @@ function bankRows() {
 function vBank() {
   return `<div class="row2" style="margin-top:14px"><input class="search" id="bq" type="search" placeholder="搜尋英文或中文" value="${esc(V.bq)}" aria-label="搜尋單字" style="margin:0;flex:1"><button class="btn" data-act="addword" data-arg="|">＋ 新增</button></div>
   <div class="chips" style="margin-top:8px">${Object.entries(BF).map(([k, v]) => `<button class="chip ${V.bf === k ? 'on' : ''}" data-act="bf" data-arg="${k}">${v}</button>`).join('')}</div>
-  <select class="sel" id="bt" aria-label="主題"><option value="">所有主題</option>${TOPICS().map(t => `<option ${V.bt === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+  <div class="row2" style="align-items:center"><select class="sel" id="bt" aria-label="主題"><option value="">所有主題</option>${TOPICS().map(t => `<option ${V.bt === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><button class="btn ghost" style="min-height:40px" data-act="bankdeck">用字卡看這些字</button></div>
   <div id="blist"></div>`;
 }
 function drawList() {
@@ -619,7 +658,7 @@ function drawList() {
     + `<div class="count">${rows.length} 個單字</div>` + (rows.length ? `<div class="list">${rows.map(x => `<div class="wrow">
     <div class="h"><button class="hbtn" data-act="wopen" data-arg="${esc(x.w)}">${dot(x.w)}<b>${esc(x.w)}</b><span class="zhs">${esc(x.zh)}</span></button>
     <button class="star ${S.stars[x.w] ? 'on' : ''}" data-act="star" data-arg="${esc(x.w)}" aria-label="收藏">${S.stars[x.w] ? STAR : STAR0}</button></div>
-    ${V.open === x.w ? `<div class="d"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">${sayBtn(x.w)}<span class="pos">${esc(x.p || '')}</span><span class="tag ${x.lv}">${LV[x.lv]}・${esc(x.topic)}</span></div>
+    ${V.open === x.w ? `<div class="d"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">${sayBtn(x.w)}${KK[x.w] ? `<span class="kk">[${esc(KK[x.w])}]</span>` : ''}<span class="pos">${esc(x.p || '')}</span><span class="tag ${x.lv}">${LV[x.lv]}・${esc(x.topic)}</span></div>
       ${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p>` : ''}
       ${S.cards[x.w] ? `<p class="muted" style="margin:6px 0 0">下次複習：${S.cards[x.w].d}</p>` : `<button class="link" style="min-height:44px" data-act="addreview" data-arg="${esc(x.w)}">加入今天的複習</button>`}
       ${wordGroup.get(x.w) ? `<button class="grp-link" data-act="group" data-arg="${wordGroup.get(x.w)}">容易搞混：${esc(byG.get(wordGroup.get(x.w)).t)} →</button>` : ''}
@@ -661,7 +700,7 @@ function settings() {
 
 // ---------- events ----------
 const act = {
-  go: a => { if (a === 'play') V.play = null; if (a === 'place') V.place = null; go(a); },
+  go: (a, el) => { if (a === 'cards' && el && el.classList.contains('tile')) V.deck = null; if (a === 'play') V.play = null; if (a === 'place') V.place = null; go(a); },
   part: a => openPart(a),
   relesson: a => { const [k, id] = a.split('|'); openPart(k, +id); },
   skip: a => { S.lesson.parts[a] = true; save(); const n = nextPart(); n ? openPart(n[0]) : go('home'); },
@@ -670,13 +709,25 @@ const act = {
   say: a => speak(a),
   sayslow: a => speak(a, 0.65),
   flip: () => { V.run.flipped = true; render(); },
-  learned: () => { const R = V.run, it = R.items[R.pos]; if (!S.cards[it.w]) { S.newDays[today()] = (S.newDays[today()] || 0) + 1; S.cards[it.w] = { r: 0, e: 2.5, i: 0, l: 0, d: today() }; R.res.newN++; } logDay(); save(); nextItem(); },
+  dflip: () => { const d = curDeck(); if (!d) return; d.flipped = !d.flipped; render(); },
+  dmove: a => dmove(+a),
+  dsrc: a => { V.deck = { src: a, words: deckWords(a), i: 0, flipped: false }; render(); },
+  dstar: () => { const d = V.deck, w = d.words[d.i]; if (S.stars[w]) delete S.stars[w]; else S.stars[w] = 1; save(); render(); },
+  bankdeck: () => { const ws = bankRows().map(x => x.w).slice(0, 300); if (!ws.length) return toast('沒有符合的字'); V.deck = { src: 'bank', words: ws, i: 0, flipped: false }; go('cards'); },
   iknow: () => {
-    const R = V.run, it = R.items[R.pos]; markKnown(it.w); R.res.knownN++;
-    const ci = R.items.findIndex((x, i) => i > R.pos && x.k === 'q' && x.w === it.w && x.check); if (ci > -1) R.items.splice(ci, 1);
-    const inRun = new Set(R.items.map(x => x.w));
-    const more = newOrder().find(x => !S.cards[x.w] && !inRun.has(x.w));
-    if (more && newLeft() > 0) R.items.push({ k: 'learn', w: more.w }, { k: 'q', w: more.w, fmt: fmtFor(more, true), check: true });
+    const d = curDeck(); if (!d || V.view !== 'run') return; const w = d.words[d.i];
+    if (d.known[w]) { delete d.known[w]; render(); return; }
+    d.known[w] = 1;
+    const nonKnown = d.words.filter(x => !d.known[x]).length;
+    if (nonKnown < newLeft()) { const inRun = new Set(V.run.items.flatMap(x => x.words || [x.w])); const more = newOrder().find(x => !S.cards[x.w] && !inRun.has(x.w)); if (more) { d.words.push(more.w); V.run.items.push({ k: 'q', w: more.w, fmt: fmtFor(more, true), check: true }); toast('已補上一個新字'); } }
+    render();
+  },
+  deckdone: () => {
+    const R = V.run, d = curDeck(); if (!d) return;
+    d.words.forEach(w => {
+      if (d.known[w]) { if (!S.cards[w]) markKnown(w); R.res.knownN++; const ci = R.items.findIndex(x => x.k === 'q' && x.w === w && x.check); if (ci > -1) R.items.splice(ci, 1); }
+      else if (!S.cards[w]) { S.newDays[today()] = (S.newDays[today()] || 0) + 1; S.cards[w] = { r: 0, e: 2.5, i: 0, l: 0, d: today() }; R.res.newN++; }
+    });
     logDay(); save(); nextItem();
   },
   pick: a => answer(a),
@@ -730,7 +781,29 @@ const act = {
   import: () => { const v = ($('#imp').value || '').trim(); if (!v) return toast('請先貼上備份碼'); try { const o = JSON.parse(decodeURIComponent(escape(atob(v)))); if (!o || typeof o.cards !== 'object') throw 0; S = normalize(o); save(); rebuild(); toast('進度已還原'); closeLayer(); render(); } catch (e) { toast('備份碼格式不對'); } },
   reset: (a, el) => { if (el.dataset.sure) { S = fresh(); save(); rebuild(); V.run = null; toast('進度已清除'); closeLayer(); go('home'); } else { el.dataset.sure = 1; el.textContent = '再按一次確定清除'; el.classList.add('acc'); el.classList.remove('ghost'); } },
 };
+let sw = null, swSuppress = false;
+const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.addEventListener('pointerdown', e => { const el = e.target.closest('.swipe'); if (!el || e.target.closest('button') || e.button > 0) return; sw = { el, x: e.clientX, y: e.clientY, dx: 0, drag: false, id: e.pointerId }; });
+document.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.drag) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { sw.drag = true; sw.el.classList.add('dragging'); try { sw.el.setPointerCapture(e.pointerId); } catch (err) {} } else if (Math.abs(dy) > 12) { sw = null; return; } else return; }
+  sw.dx = dx; sw.el.style.transform = `translateX(${dx}px) rotate(${dx / 30}deg)`;
+}, { passive: true });
+const swEnd = () => {
+  if (!sw) return; const s = sw; sw = null; if (!s.drag) return;
+  swSuppress = true; setTimeout(() => { swSuppress = false; }, 80);
+  s.el.classList.remove('dragging');
+  const d = curDeck(); const dir = s.dx < -70 ? 1 : s.dx > 70 ? -1 : 0;
+  if (dir && d && d.i + dir >= 0 && d.i + dir < d.words.length) {
+    if (reduceMotion()) return dmove(dir);
+    s.el.style.transform = `translateX(${dir > 0 ? -130 : 130}%) rotate(${dir > 0 ? -8 : 8}deg)`; s.el.style.opacity = '0';
+    setTimeout(() => dmove(dir), 170);
+  } else { s.el.style.transform = ''; if (dir) toast(dir > 0 ? '已經是最後一個字' : '已經是第一個字'); }
+};
+document.addEventListener('pointerup', swEnd); document.addEventListener('pointercancel', swEnd);
 document.addEventListener('click', e => {
+  if (swSuppress) { e.preventDefault(); e.stopPropagation(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const f = act[el.dataset.act]; if (!f) return;
   if (el.dataset.act === 'close') return f(el.dataset.arg, el, e);
@@ -755,9 +828,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { if (e.target.id === 'bt') { V.bt = e.target.value; drawList(); } });
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea,select')) return;
+  if (V.view === 'cards') { if (e.key === 'ArrowRight') dmove(1); else if (e.key === 'ArrowLeft') dmove(-1); else if (e.key === ' ') { e.preventDefault(); act.dflip(); } return; }
   if (V.view === 'run' && V.run && V.run.pos < V.run.items.length) {
     const it = V.run.items[V.run.pos];
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (it.k === 'learn') V.run.flipped ? act.learned() : act.flip(); else if (it.k === 'gintro' || V.run.ans !== null) nextItem(); }
+    if (it.k === 'deck') { if (e.key === 'ArrowRight') dmove(1); else if (e.key === 'ArrowLeft') dmove(-1); else if (e.key === ' ') { e.preventDefault(); act.dflip(); } return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (it.k === 'gintro' || V.run.ans !== null) nextItem(); }
     else if (V.run.ans === null && it.opts && '1234'.includes(e.key)) { const o = it.opts[+e.key - 1]; if (o) answer(typeof o === 'string' ? o : o.w); }
   }
 });

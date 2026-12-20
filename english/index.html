@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>每日英文</title>
-<meta name="claude:search" content="每天約 20 分鐘的英文練習 App，依序練單字、聽力、口說和閱讀。單字用間隔重複複習，另有易混淆字組、錯題本、通勤播放和自訂單字。藍色為主、橘紅點綴的手機介面，類似 Duolingo 或 Anki 的每日課程。">
+<meta name="claude:search" content="每天約 20 分鐘的英文練習 App，依序練單字、聽力、口說和閱讀。單字卡可左右滑動並附 KK 音標，用間隔重複複習，另有易混淆字組、錯題本、通勤播放和自訂單字。藍色為主、橘紅點綴的手機介面，類似 Duolingo 或 Anki 的每日課程。">
 <meta name="theme-color" content="#1f4fd1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -237,6 +237,13 @@ textarea.write{min-height:140px;font:500 17px/1.5 var(--hw);margin-top:8px}
 .tag.a{background:var(--oksoft);color:var(--ok)}
 .tag.m{background:var(--soft);color:var(--ink)}
 .blur{display:block;width:100%;min-height:44px;margin-top:2px;border-radius:10px;background:var(--soft);color:var(--pri);font-weight:600;text-align:start;padding:0 12px}
+.kk{font-family:"Lucida Sans Unicode","Arial Unicode MS","Segoe UI","Noto Sans",system-ui,sans-serif;color:var(--mut);font-size:17px;letter-spacing:.5px}
+.kk.c{text-align:center}
+.swipe{touch-action:pan-y;user-select:none;-webkit-user-select:none;transition:transform .2s ease,opacity .2s ease;will-change:transform}
+.swipe.dragging{transition:none}
+.decknav{display:flex;align-items:center;justify-content:center;gap:24px;margin-top:12px;color:var(--mut);font-size:14px}
+.decknav button:disabled{opacity:.35}
+@media(prefers-reduced-motion:no-preference){.enter-r{animation:inr .18s ease-out}.enter-l{animation:inl .18s ease-out}@keyframes inr{from{opacity:.3;transform:translateX(40px)}to{opacity:1;transform:none}}@keyframes inl{from{opacity:.3;transform:translateX(-40px)}to{opacity:1;transform:none}}}
 @media(min-width:700px){.hero{border-radius:0 0 28px 28px}.stats{gap:12px}}
 @media(prefers-reduced-motion:no-preference){.fc,.q{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}}
 </style>
@@ -260,6 +267,7 @@ textarea.write{min-height:140px;font:500 17px/1.5 var(--hw);margin-top:8px}
 <script src="data/advanced.js"></script>
 <script src="data/lessons.js"></script>
 <script src="data/groups.js"></script>
+<script src="data/kk.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
