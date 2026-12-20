@@ -18,11 +18,13 @@ const mk = (a, lv) => ({ w: a[0], p: a[1], zh: a[2], ex: a[3], exZh: a[4], topic
 const DW = (window.DAILY || []).map(a => mk(a, 'd'));
 const TW = (window.WORK || []).map(a => mk(a, 't'));
 const AW = (window.ADV || []).map(a => mk(a, 'a'));
-const GROUPS = window.GROUPS || [];
+const LOOK = window.LOOK || [];
+const GROUPS = [...(window.GROUPS || []), ...LOOK];
 const LESSONS = window.LESSONS || [];
 const byG = new Map(GROUPS.map(g => [g.id, g]));
 const wordGroup = new Map();
-GROUPS.forEach(g => g.w.forEach(x => { if (!wordGroup.has(x[0])) wordGroup.set(x[0], g.id); }));
+const wordGroups = new Map();
+GROUPS.forEach(g => g.w.forEach(x => { if (!wordGroup.has(x[0])) wordGroup.set(x[0], g.id); if (!wordGroups.has(x[0])) wordGroups.set(x[0], []); wordGroups.get(x[0]).push(g.id); }));
 let WORDS = [], byW = new Map(), byLow = new Map(), MW = [];
 
 // ---------- storage ----------
@@ -143,20 +145,56 @@ const sayBtn = (t, cls = '') => `<button class="say ${cls}" data-act="say" data-
 const KK = window.KK || {};
 const kkHtml = (w, cls = '') => KK[w] ? `<div class="kk ${cls}">[${esc(KK[w])}]</div>` : '';
 const EX = window.EXTRA || {};
-// 字卡背面的補充：易混淆（字組＋相似字）、字根字首、記憶小撇步
+// ---------- 易混淆判斷：長得像／念起來像／意思像 ----------
+function lev(a, b) { const m = a.length, n = b.length; let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+function lcsKeep(a, b) { // a 的每個字母是否在與 b 的最長共同子序列裡
+  const m = a.length, n = b.length, T = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) T[i][j] = a[i] === b[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+  const keep = new Array(m).fill(false); let i = 0, j = 0;
+  while (i < m && j < n) { if (a[i] === b[j]) { keep[i] = true; i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+  return keep;
+}
+const diffHtml = (a, ref) => { const k = lcsKeep(a.toLowerCase(), ref.toLowerCase()); return [...a].map((ch, i) => k[i] ? esc(ch) : `<mark class="df">${esc(ch)}</mark>`).join(''); };
+function looksLike(a, b) {
+  a = a.toLowerCase(); b = b.toLowerCase(); if (a === b || /\s/.test(a + b)) return false;
+  const L = Math.max(a.length, b.length), S2 = Math.min(a.length, b.length), d = lev(a, b);
+  if (S2 < 4) return d === 1 && L <= 5;
+  return d <= 2 || (L >= 8 && d <= 3) || ((a.startsWith(b) || b.startsWith(a)) && L - S2 <= 3);
+}
+const KIND = { look: '長得像', sound: '念起來像', both: '長得像・念起來像', mean: '意思像' };
+const KORD = { look: 0, both: 1, sound: 2, mean: 3 };
+function kindOf(w, a, d) {
+  for (const gid of wordGroups.get(w) || []) { const g = byG.get(gid); if (g.k && g.w.some(x => x[0] === a)) return g.k; }
+  if (d && /發音相同|同音|音相同|發音一樣|念起來一樣|發音很像/.test(d)) return 'sound';
+  return looksLike(w, a) ? 'look' : 'mean';
+}
+function confOf(w) {
+  const rows = new Map(), gs = (wordGroups.get(w) || []).map(id => byG.get(id));
+  gs.forEach(g => g.w.forEach(a => { if (a[0] !== w && !rows.has(a[0])) rows.set(a[0], { w: a[0], p: a[1], zh: a[2], kind: kindOf(w, a[0]) }); }));
+  ((EX[w] || {}).s || []).forEach(([a, d]) => { if (a && a !== w && !rows.has(a)) { const y = byW.get(a); rows.set(a, { w: a, d, p: y && y.p, zh: y && y.zh, kind: kindOf(w, a, d) }); } });
+  return { rows: [...rows.values()].sort((x, y) => KORD[x.kind] - KORD[y.kind]), gs };
+}
+const lookCache = new Map();
+function confusers(x) { // 測驗用：容易搞混、而且在字庫裡的字
+  if (lookCache.has(x.w)) return lookCache.get(x.w);
+  const out = confOf(x.w).rows.map(r => byW.get(r.w)).filter(Boolean);
+  if (out.length < 3) for (const y of WORDS) { if (out.length >= 4) break; if (y.w !== x.w && !out.includes(y) && looksLike(x.w, y.w)) out.push(y); }
+  lookCache.set(x.w, out); return out;
+}
+// 字卡背面的補充：常用搭配、易混淆（標出長得像／念起來像／意思像）、字根字首、記憶小撇步
 function notesHtml(w) {
-  const e = EX[w] || {}, gid = wordGroup.get(w), g = gid && byG.get(gid);
-  const sims = (e.s || []).filter(([a]) => a && a !== w);
+  const e = EX[w] || {}, { rows, gs } = confOf(w);
+  const coll = e.c && e.c.length ? `<div class="nb"><div class="nh">常用搭配</div><ul>${e.c.map(([en, zh]) => `<li><button class="cl" data-act="say" data-arg="${esc(en)}">${hl(en, w)}</button> <span class="muted">${esc(zh)}</span></li>`).join('')}</ul></div>` : '';
   let conf = '';
-  if (g || sims.length) {
-    const rows = [];
-    if (g) g.w.filter(a => a[0] !== w).forEach(a => rows.push(`<li><b>${esc(a[0])}</b> <span class="muted">${esc(a[1])} ${esc(a[2])}</span></li>`));
-    sims.forEach(([a, d]) => rows.push(`<li>${byW.get(a) ? `<button class="sim" data-act="sword" data-arg="${esc(a)}">${esc(a)}</button>` : `<b>${esc(a)}</b>`}　${esc(d)}</li>`));
-    conf = `<div class="nb"><div class="nh">易混淆</div><ul>${rows.join('')}</ul>${g ? `<p class="ntip">${esc(g.tip)}</p><button class="grp-link" data-act="group" data-arg="${gid}">看 ${esc(g.t)} 的比較和練習 →</button>` : ''}</div>`;
+  if (rows.length) {
+    const li = rows.map(r => { const vis = r.kind === 'look' || r.kind === 'both' ? diffHtml(r.w, w) : esc(r.w);
+      const name = byW.get(r.w) ? `<button class="sim" data-act="sword" data-arg="${esc(r.w)}">${vis}</button>` : `<b class="simw">${vis}</b>`;
+      return `<li><span class="kd ${r.kind}">${KIND[r.kind]}</span>${name} <span class="muted">${esc([r.p, r.zh].filter(Boolean).join(' '))}</span>${r.d ? `<div class="sd">${esc(r.d)}</div>` : ''}</li>`; }).join('');
+    conf = `<div class="nb"><div class="nh">易混淆</div><ul>${li}</ul>${gs.slice(0, 2).map(g => `<p class="ntip">${esc(g.tip)}</p><button class="grp-link" data-act="group" data-arg="${g.id}">看 ${esc(g.t)} 的比較和練習 →</button>`).join('')}</div>`;
   }
   const root = e.r ? `<div class="nb"><div class="nh">字根字首</div><p>${esc(e.r)}</p></div>` : '';
   const tip = e.t ? `<div class="nb"><div class="nh">記憶小撇步</div><p>${esc(e.t)}</p></div>` : '';
-  return conf || root || tip ? `<div class="notes">${conf}${root}${tip}</div>` : '';
+  return coll || conf || root || tip ? `<div class="notes">${coll}${conf}${root}${tip}</div>` : '';
 }
 function wordRe(w, g) {
   const parts = w.split(/\s+/).map(t => { if (/^(up|to|for|with|of|in|on|out|off|down|a|the)$/i.test(t)) return escRe(t); const stem = t.length > 3 ? t.replace(/[ey]$/, '') : t; return escRe(stem) + "[\\w']{0,5}"; });
@@ -278,7 +316,9 @@ function buildToday() {
     q = [{ k: 'deck', words: nw.map(x => x.w), i: 0, flipped: false, known: {} }, ...out, ...checks.slice(ci)];
   }
   const t = today();
-  const g = GROUPS.find(g => S.gcards[g.id] && S.gcards[g.id].d <= t) || GROUPS.find(g => !S.gcards[g.id]);
+  const ok = g => g.q && g.q.length;
+  const tied = [...new Set(nw.flatMap(x => wordGroups.get(x.w) || []))].map(id => byG.get(id)).filter(g => ok(g) && !S.gcards[g.id]);
+  const g = GROUPS.find(g => ok(g) && S.gcards[g.id] && S.gcards[g.id].d <= t) || tied[0] || GROUPS.find(g => ok(g) && !S.gcards[g.id]);
   if (g) { const qs = shuffle(g.q).slice(0, 2).map(x => ({ k: 'conf', g: g.id, q: x })); q.splice(Math.round(q.length * 0.6), 0, { k: 'gintro', g: g.id }, ...qs); }
   return q;
 }
@@ -295,13 +335,14 @@ function distract(x, n, field, extra = []) {
   for (const y of [...shuffle(WORDS.filter(y => (y.p || '').split('/')[0] === pos)), ...shuffle(WORDS)]) { if (out.length >= n) break; if (y.w === x.w || seen.has(y[field])) continue; seen.add(y[field]); out.push(y); }
   return out;
 }
-function siblings(w) { const g = byG.get(wordGroup.get(w)); if (!g) return []; return g.w.map(a => byW.get(a[0]) || { w: a[0], p: a[1], zh: a[2] }).filter(y => y.w !== w); }
+function siblings(w) { const out = []; (wordGroups.get(w) || []).forEach(id => byG.get(id).w.forEach(a => { if (a[0] !== w && !out.some(y => y.w === a[0])) out.push(byW.get(a[0]) || { w: a[0], p: a[1], zh: a[2] }); })); return out; }
 function prepOpts(it) {
   if (it.opts) return;
   const x = byW.get(it.w);
-  if (it.fmt === 'mean' || it.fmt === 'listen') it.opts = shuffle([x, ...distract(x, 3, 'zh')]).map(y => ({ w: y.w, label: y.zh }));
-  else if (it.fmt === 'word') it.opts = shuffle([x, ...distract(x, 3, 'w')]).map(y => ({ w: y.w, label: y.w }));
-  else if (it.fmt === 'cloze') it.opts = shuffle([x, ...distract(x, 3, 'w', siblings(x.w).slice(0, 2))]).map(y => ({ w: y.w, label: y.w }));
+  const cf = shuffle(confusers(x)).slice(0, 2);
+  if (it.fmt === 'mean' || it.fmt === 'listen') it.opts = shuffle([x, ...distract(x, 3, 'zh', cf)]).map(y => ({ w: y.w, label: y.zh }));
+  else if (it.fmt === 'word') it.opts = shuffle([x, ...distract(x, 3, 'w', cf)]).map(y => ({ w: y.w, label: y.w }));
+  else if (it.fmt === 'cloze') it.opts = shuffle([x, ...distract(x, 3, 'w', cf)]).map(y => ({ w: y.w, label: y.w }));
 }
 function vRun() {
   const R = V.run; if (!R) return vHome();
@@ -392,9 +433,10 @@ function vQ(it) {
   }
   return `<div class="q">${body}<div class="opts">${it.opts.map(opt).join('')}</div>${fb}</div>`;
 }
+const gword = (g, i) => g.k === 'look' || g.k === 'both' ? diffHtml(g.w[i][0], g.w[i ? 0 : 1][0]) : esc(g.w[i][0]);
 function vGIntro(g) {
   return `<div class="q"><div class="qh">今天的易混淆字組</div><div class="pair" style="font-size:26px">${esc(g.t)}</div>
-    <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw" style="font-size:24px">${esc(x[0])}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}・${esc(x[2])}</div><p class="ex" style="font-size:15px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
+    <div class="cmp">${g.w.map((x, i) => `<div class="cmpc"><div class="row"><div class="hw" style="font-size:24px">${gword(g, i)}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}・${esc(x[2])}</div><p class="ex" style="font-size:15px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
     <div class="tip"><b>怎麼分：</b>${esc(g.tip)}</div></div>
     <button class="btn full" style="margin-top:14px" data-act="next">懂了，考我</button>`;
 }
@@ -641,9 +683,9 @@ function vGroup() {
   const g = byG.get(V.gid); if (!g) return vGroups(); const st = S.groups[g.id];
   return `<button class="back-btn" data-act="go" data-arg="groups">← 全部字組</button>
   <div class="pair" style="font-size:30px">${esc(g.t)}</div><span class="tag">${esc(g.c)}</span>
-  <div class="cmp">${g.w.map(x => `<div class="cmpc"><div class="row"><div class="hw">${esc(x[0])}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}</div><div class="zh" style="font-size:18px;margin:2px 0">${esc(x[2])}</div><p class="ex" style="font-size:16px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
+  <div class="cmp">${g.w.map((x, i) => `<div class="cmpc"><div class="row"><div class="hw">${gword(g, i)}</div>${sayBtn(x[0])}</div>${kkHtml(x[0])}<div class="pos">${esc(x[1])}</div><div class="zh" style="font-size:18px;margin:2px 0">${esc(x[2])}</div><p class="ex" style="font-size:16px">${hl(x[3], x[0])}</p></div>`).join('')}</div>
   <div class="tip"><b>怎麼分：</b>${esc(g.tip)}</div>
-  <button class="btn full" style="margin-top:14px" data-act="gquiz" data-arg="${g.id}">練習這組（${g.q.length} 題）</button>
+  ${g.q.length ? `<button class="btn full" style="margin-top:14px" data-act="gquiz" data-arg="${g.id}">練習這組（${g.q.length} 題）</button>` : ''}
   <p class="note">${st ? `累計答對 ${st.ok} 題、答錯 ${st.bad} 題` : '還沒練習過這組'}</p>`;
 }
 
