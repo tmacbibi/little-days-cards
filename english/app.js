@@ -142,6 +142,22 @@ const STAR0 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const sayBtn = (t, cls = '') => `<button class="say ${cls}" data-act="say" data-arg="${esc(t)}" aria-label="發音">${SAY}</button>`;
 const KK = window.KK || {};
 const kkHtml = (w, cls = '') => KK[w] ? `<div class="kk ${cls}">[${esc(KK[w])}]</div>` : '';
+const EX = window.EXTRA || {};
+// 字卡背面的補充：易混淆（字組＋相似字）、字根字首、記憶小撇步
+function notesHtml(w) {
+  const e = EX[w] || {}, gid = wordGroup.get(w), g = gid && byG.get(gid);
+  const sims = (e.s || []).filter(([a]) => a && a !== w);
+  let conf = '';
+  if (g || sims.length) {
+    const rows = [];
+    if (g) g.w.filter(a => a[0] !== w).forEach(a => rows.push(`<li><b>${esc(a[0])}</b> <span class="muted">${esc(a[1])} ${esc(a[2])}</span></li>`));
+    sims.forEach(([a, d]) => rows.push(`<li>${byW.get(a) ? `<button class="sim" data-act="sword" data-arg="${esc(a)}">${esc(a)}</button>` : `<b>${esc(a)}</b>`}　${esc(d)}</li>`));
+    conf = `<div class="nb"><div class="nh">易混淆</div><ul>${rows.join('')}</ul>${g ? `<p class="ntip">${esc(g.tip)}</p><button class="grp-link" data-act="group" data-arg="${gid}">看 ${esc(g.t)} 的比較和練習 →</button>` : ''}</div>`;
+  }
+  const root = e.r ? `<div class="nb"><div class="nh">字根字首</div><p>${esc(e.r)}</p></div>` : '';
+  const tip = e.t ? `<div class="nb"><div class="nh">記憶小撇步</div><p>${esc(e.t)}</p></div>` : '';
+  return conf || root || tip ? `<div class="notes">${conf}${root}${tip}</div>` : '';
+}
 function wordRe(w, g) {
   const parts = w.split(/\s+/).map(t => { if (/^(up|to|for|with|of|in|on|out|off|down|a|the)$/i.test(t)) return escRe(t); const stem = t.length > 3 ? t.replace(/[ey]$/, '') : t; return escRe(stem) + "[\\w']{0,5}"; });
   return new RegExp('\\b' + parts.join('\\s+') + '\\b', g ? 'gi' : 'i');
@@ -316,7 +332,7 @@ function deckCard(d, extraTags = '') {
     <div class="front" data-act="dflip" role="button" tabindex="0" aria-label="翻面"><div class="hw">${esc(x.w)}</div>${kkHtml(x.w)}<div class="pos">${esc(x.p || '')}</div>${d.flipped ? '' : '<p class="tap">點卡片看意思</p>'}</div>
     <div class="fc-say">${sayBtn(x.w)}</div>
     ${d.flipped ? `<div class="back"><p class="zh">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p><button class="say sm" data-act="say" data-arg="${esc(x.ex)}" aria-label="例句發音">${SAY}</button>` : ''}
-      ${gid ? `<button class="grp-link" data-act="group" data-arg="${gid}">容易搞混：${esc(byG.get(gid).t)} →</button>` : ''}</div>` : ''}
+      ${notesHtml(x.w)}</div>` : ''}
   </div>
   <div class="decknav"><button class="say lg" data-act="dmove" data-arg="-1" aria-label="上一個字" ${d.i ? '' : 'disabled'}>‹</button><span>${d.i + 1} / ${d.words.length}</span><button class="say lg" data-act="dmove" data-arg="1" aria-label="下一個字" ${d.i + 1 < d.words.length ? '' : 'disabled'}>›</button></div>
   ${S.seenSwipe ? '' : '<p class="note" style="margin-top:4px">往左滑看下一個字，往右滑回上一個，點卡片看意思</p>'}`;
@@ -498,6 +514,7 @@ function wordSheet(tok) {
     const st = status(x.w);
     body = `<div style="display:flex;align-items:center;gap:10px"><div class="hw" style="font-size:32px;flex:1">${esc(x.w)}</div>${sayBtn(x.w)}</div>
       ${kkHtml(x.w)}<div class="pos">${esc(x.p || '')}</div><p class="zh" style="margin:6px 0">${esc(x.zh)}</p>${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p>` : ''}
+      ${notesHtml(x.w)}
       ${st === 'new' ? `<button class="btn full" style="margin-top:12px" data-act="addreview" data-arg="${esc(x.w)}">加入今天的複習</button>` : `<p class="muted">${st === 'master' ? '你已經熟練這個字' : '這個字在你的複習清單裡'}</p>`}`;
   } else {
     body = `<div style="display:flex;align-items:center;gap:10px"><div class="hw" style="font-size:32px;flex:1">${esc(tok)}</div>${sayBtn(tok)}</div>
@@ -661,7 +678,7 @@ function drawList() {
     ${V.open === x.w ? `<div class="d"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">${sayBtn(x.w)}${KK[x.w] ? `<span class="kk">[${esc(KK[x.w])}]</span>` : ''}<span class="pos">${esc(x.p || '')}</span><span class="tag ${x.lv}">${LV[x.lv]}・${esc(x.topic)}</span></div>
       ${x.ex ? `<p class="ex">${hl(x.ex, x.w)}</p><p class="exzh">${esc(x.exZh || '')}</p>` : ''}
       ${S.cards[x.w] ? `<p class="muted" style="margin:6px 0 0">下次複習：${S.cards[x.w].d}</p>` : `<button class="link" style="min-height:44px" data-act="addreview" data-arg="${esc(x.w)}">加入今天的複習</button>`}
-      ${wordGroup.get(x.w) ? `<button class="grp-link" data-act="group" data-arg="${wordGroup.get(x.w)}">容易搞混：${esc(byG.get(wordGroup.get(x.w)).t)} →</button>` : ''}
+      ${notesHtml(x.w)}
       ${x.lv === 'm' ? `<button class="link danger" style="min-height:44px" data-act="delword" data-arg="${esc(x.w)}">刪除這個字</button>` : ''}</div>` : ''}
   </div>`).join('')}</div>` : '<p class="note">找不到符合的單字。</p>');
 }
@@ -768,6 +785,7 @@ const act = {
   addword: a => { const [w, zh] = a.split('|'); addWordSheet(w, zh); },
   delword: (a, el) => { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = '再按一次確定刪除'; return; } S.custom = S.custom.filter(c => c.w !== a); delete S.cards[a]; delete S.stars[a]; delete S.miss[a]; save(); rebuild(); drawList(); },
   bf: a => { V.bf = a; render(); },
+  sword: a => wordSheet(a),
   wopen: a => { V.open = V.open === a ? null : a; drawList(); },
   star: a => { if (S.stars[a]) delete S.stars[a]; else S.stars[a] = 1; save(); drawList(); },
   ptoggle: () => { const P = V.play; P.on = !P.on; if (P.on) playStep(); else { stopSpeak(); render(); } },
