@@ -654,6 +654,7 @@ function settings() {
       <button class="btn ghost" data-act="copy">複製備份碼</button>
       <textarea id="imp" placeholder="把備份碼貼在這裡" style="margin-top:10px"></textarea>
       <button class="btn ghost" style="margin-top:8px" data-act="import">還原備份</button></div>
+    <div class="field"><label>離線使用</label><p class="muted" style="margin:0">${'serviceWorker' in navigator && navigator.serviceWorker.controller ? '已就緒，沒有網路也能開啟。' : '第一次開啟後，關掉再打開一次就能離線使用。'}</p></div>
     <div class="field"><label>重設</label><button class="btn ghost" data-act="reset">清除所有學習進度</button></div>
     <button class="btn full" data-act="close">完成</button></div></div>`;
 }
